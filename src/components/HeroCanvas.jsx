@@ -33,20 +33,13 @@ export default function HeroCanvas({ onLoadProgress }) {
 
   const titleText = 'NEERJHARNA'
 
-  // Draw a single image to canvas with responsive fitting
+  // Draw a single image to canvas with cover-fit
   const drawImage = useCallback((ctx, canvas, img) => {
     const cw = canvas.width
     const ch = canvas.height
     const iw = img.naturalWidth
     const ih = img.naturalHeight
-    
-    // For portrait screens (phones/tablets), use contain to prevent heavy zooming and quality loss.
-    // For landscape screens (laptops), use cover.
-    const isPortrait = ch > cw
-    const scale = isPortrait
-      ? Math.min(cw / iw, ch / ih)
-      : Math.max(cw / iw, ch / ih)
-      
+    const scale = Math.max(cw / iw, ch / ih)
     const sw = iw * scale
     const sh = ih * scale
     const sx = (cw - sw) / 2
@@ -132,56 +125,36 @@ export default function HeroCanvas({ onLoadProgress }) {
   useEffect(() => {
     const frames = []
     let loaded = 0
-    const INITIAL_WAIT_FRAMES = 20; // Unblock loading screen quickly
-
-    const updateProgress = () => {
-      const percentage = Math.min((loaded / INITIAL_WAIT_FRAMES) * 100, 100)
-      onLoadProgress(percentage)
-    }
-
-    const CONCURRENCY = 4
-    let nextIndex = 1 // Start from 1 since 0 is loaded first
-
-    const loadNext = () => {
-      if (nextIndex >= TOTAL_FRAMES) return
-      const index = nextIndex++
-      const img = new Image()
-      img.src = FRAME_PATTERN(index)
-      
-      const onComplete = () => {
-        loaded++
-        updateProgress()
-        loadNext()
-      }
-
-      img.onload = () => {
-        frames[index] = img
-        onComplete()
-      }
-      img.onerror = onComplete
-    }
 
     // Load first frame immediately for instant feedback
     const firstFrame = new Image()
     firstFrame.src = FRAME_PATTERN(0)
-    
-    const onFirstFrameComplete = () => {
+    firstFrame.onload = () => {
+      frames[0] = firstFrame
       loaded++
-      updateProgress()
+      onLoadProgress((loaded / TOTAL_FRAMES) * 100)
       renderFrame(0)
-      
-      // Start loading the rest concurrently
-      for (let i = 0; i < CONCURRENCY; i++) {
-        loadNext()
+    }
+
+    // Load all remaining frames concurrently (browser limits connections)
+    const loadRemaining = () => {
+      for (let i = 1; i < TOTAL_FRAMES; i++) {
+        const img = new Image()
+        img.src = FRAME_PATTERN(i)
+        img.onload = () => {
+          frames[i] = img
+          loaded++
+          onLoadProgress((loaded / TOTAL_FRAMES) * 100)
+        }
+        img.onerror = () => {
+          loaded++
+          onLoadProgress((loaded / TOTAL_FRAMES) * 100)
+        }
       }
     }
 
-    firstFrame.onload = () => {
-      frames[0] = firstFrame
-      onFirstFrameComplete()
-    }
-    firstFrame.onerror = onFirstFrameComplete
-    
+    // Slight delay so first frame paints before browser is flooded
+    setTimeout(loadRemaining, 100)
     framesRef.current = frames
   }, [onLoadProgress, renderFrame])
 
