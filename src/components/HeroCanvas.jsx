@@ -125,36 +125,56 @@ export default function HeroCanvas({ onLoadProgress }) {
   useEffect(() => {
     const frames = []
     let loaded = 0
+    const INITIAL_WAIT_FRAMES = 20; // Unblock loading screen quickly
+
+    const updateProgress = () => {
+      const percentage = Math.min((loaded / INITIAL_WAIT_FRAMES) * 100, 100)
+      onLoadProgress(percentage)
+    }
+
+    const CONCURRENCY = 4
+    let nextIndex = 1 // Start from 1 since 0 is loaded first
+
+    const loadNext = () => {
+      if (nextIndex >= TOTAL_FRAMES) return
+      const index = nextIndex++
+      const img = new Image()
+      img.src = FRAME_PATTERN(index)
+      
+      const onComplete = () => {
+        loaded++
+        updateProgress()
+        loadNext()
+      }
+
+      img.onload = () => {
+        frames[index] = img
+        onComplete()
+      }
+      img.onerror = onComplete
+    }
 
     // Load first frame immediately for instant feedback
     const firstFrame = new Image()
     firstFrame.src = FRAME_PATTERN(0)
-    firstFrame.onload = () => {
-      frames[0] = firstFrame
+    
+    const onFirstFrameComplete = () => {
       loaded++
-      onLoadProgress((loaded / TOTAL_FRAMES) * 100)
+      updateProgress()
       renderFrame(0)
-    }
-
-    // Load all remaining frames concurrently (browser limits connections)
-    const loadRemaining = () => {
-      for (let i = 1; i < TOTAL_FRAMES; i++) {
-        const img = new Image()
-        img.src = FRAME_PATTERN(i)
-        img.onload = () => {
-          frames[i] = img
-          loaded++
-          onLoadProgress((loaded / TOTAL_FRAMES) * 100)
-        }
-        img.onerror = () => {
-          loaded++
-          onLoadProgress((loaded / TOTAL_FRAMES) * 100)
-        }
+      
+      // Start loading the rest concurrently
+      for (let i = 0; i < CONCURRENCY; i++) {
+        loadNext()
       }
     }
 
-    // Slight delay so first frame paints before browser is flooded
-    setTimeout(loadRemaining, 100)
+    firstFrame.onload = () => {
+      frames[0] = firstFrame
+      onFirstFrameComplete()
+    }
+    firstFrame.onerror = onFirstFrameComplete
+    
     framesRef.current = frames
   }, [onLoadProgress, renderFrame])
 
